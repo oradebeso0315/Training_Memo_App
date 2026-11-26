@@ -256,7 +256,9 @@ textarea:focus{border-color:var(--accent);}
 .skill-bar-goal{
   position:absolute;top:-2px;bottom:-2px;width:2px;background:#fff;
 }
-.skill-val{font-size:11px;color:var(--sub);width:70px;text-align:right;flex-shrink:0;}
+.skill-val{font-size:11px;color:var(--sub);width:96px;text-align:right;flex-shrink:0;line-height:1.4;}
+.skill-rate{font-size:12px;font-weight:700;color:#fff;}
+.skill-rate.done{color:var(--good);}
 
 .kpi-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:12px;}
 .kpi{background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:12px;}

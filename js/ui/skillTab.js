@@ -14,8 +14,8 @@ export function renderSkillTab(el){
   const totals = calcSkillTotals(null, period);
   const goal = getGoalForPeriod(period); // 目標未設定なら null
 
-  // スケールは「実績」の最大値で決める（目標が超える場合は外周で切れる）
-  const maxAll = Math.max(...SKILL_KEYS.map(k=> totals[k]), 1);
+  // レーダーの外周 = 実績と目標のうち一番大きい値（どちらも外周で切れないように）
+  const maxAll = Math.max(...SKILL_KEYS.map(k=> Math.max(totals[k], goal ? goal[k] : 0)), 1);
 
   el.innerHTML = `
     <div class="card">
@@ -36,9 +36,9 @@ export function renderSkillTab(el){
       </div>
     </div>
     <div class="card">
-      <div class="card-title">要素別 記録時間${goal ? ' / 目標バランス' : ''}</div>
+      <div class="card-title">要素別 記録時間${goal ? ' / 目標（ゲージ満タン＝目標）' : ''}</div>
       ${goal ? '' : `<div class="empty">目標設定タブで目標を入力すると、Geminiが推奨バランスを計算してここに目標ラインが表示されます。</div>`}
-      ${SKILL_KEYS.map(k=> skillRow(k, totals[k], goal ? goal[k] : null, maxAll)).join('')}
+      ${SKILL_KEYS.map(k=> skillRow(k, totals[k], goal ? goal[k] : null, Math.max(...SKILL_KEYS.map(x=>totals[x]), 1))).join('')}
     </div>
     <div class="empty">※ 全道場の記録をもとに自動集計しています。記録を削除するとグラフも更新されます。</div>
   `;
@@ -49,18 +49,27 @@ export function renderSkillTab(el){
   };
 }
 
-function skillRow(k, val, goal, max){
+/**
+ * 要素別のゲージ
+ *  目標あり … ゲージ満タン = そのカテゴリの目標。達成率(%)を表示
+ *  目標なし … ゲージ満タン = 一番練習したカテゴリの時間（カテゴリ同士の比較）
+ */
+function skillRow(k, val, goal, maxActual){
   const meta = SKILL_META[k];
-  const valPct = Math.min(100, (val/max)*100);
-  const goalPct = goal!==null ? Math.min(100, (goal/max)*100) : null;
+  const hasGoal = goal!==null && goal>0;
+  const ratio = hasGoal ? val/goal : val/maxActual;
+  const pct = Math.min(100, ratio*100);
+  const rate = hasGoal ? Math.round(ratio*100) : null;
   return `
     <div class="skill-row">
       <div class="skill-label" style="color:${meta.hex}">${meta.label}</div>
       <div class="skill-bar-track">
-        <div class="skill-bar-fill" style="width:${valPct}%;background:${meta.hex}"></div>
-        ${goalPct!==null ? `<div class="skill-bar-goal" style="left:${goalPct}%"></div>` : ''}
+        <div class="skill-bar-fill" style="width:${pct}%;background:${meta.hex}"></div>
       </div>
-      <div class="skill-val">${val.toFixed(1)}h${goal!==null ? ` / ${goal.toFixed(1)}h` : ''}</div>
+      <div class="skill-val">
+        ${val.toFixed(1)}h${hasGoal ? ` / ${goal.toFixed(1)}h` : ''}
+        ${hasGoal ? `<div class="skill-rate ${rate>=100?'done':''}">${rate>=100?'達成 ':''}${rate}%</div>` : ''}
+      </div>
     </div>
   `;
 }
