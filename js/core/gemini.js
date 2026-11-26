@@ -3,29 +3,57 @@
  */
 import { GEMINI_MODEL } from "../config.js";
 import { state, listNotes } from "./state.js";
-import { SCHEDULES, PAST_DOJO } from "../data/schedules.js";
+import { SCHEDULES, PAST_DOJO, CURRENT_DOJOS } from "../data/schedules.js";
+import { calcRecentTotals, lastPracticedBySkill } from "./stats.js";
 import { SKILL_META, SKILL_KEYS, getSkill, getSkillsForClasses } from "../data/skills.js";
-import { DOW_LABELS } from "./utils.js";
+import { DOW_LABELS, ymd, durationHours } from "./utils.js";
 
 export function hasApiKey(){
   return !!state.settings.apiKey;
 }
 
-export async function callGemini(prompt){
+/**
+ * Gemini を呼び出す
+ * @param {string} prompt
+ * @param {object} [opt]
+ *   system      … システム指示（役割・守るルール）
+ *   schema      … 指定するとJSONで返させる（Geminiの responseSchema 形式）
+ *   temperature … 出力のばらつき（低いほど安定）
+ * @returns {Promise<string|object>} schema指定時はパース済みのオブジェクト
+ */
+export async function callGemini(prompt, {system, schema, temperature} = {}){
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(state.settings.apiKey)}`;
+  const body = { contents:[{ role:"user", parts:[{text:prompt}] }] };
+  if(system) body.systemInstruction = { parts:[{text:system}] };
+  const generationConfig = {};
+  if(temperature!==undefined) generationConfig.temperature = temperature;
+  if(schema){
+    generationConfig.responseMimeType = "application/json";
+    generationConfig.responseSchema = schema;
+  }
+  if(Object.keys(generationConfig).length) body.generationConfig = generationConfig;
+
   const res = await fetch(url, {
     method:"POST",
     headers:{"Content-Type":"application/json"},
-    body: JSON.stringify({ contents:[{ parts:[{text:prompt}] }] }),
+    body: JSON.stringify(body),
   });
   if(!res.ok){
     const errData = await res.json().catch(()=>({}));
     throw new Error(errData?.error?.message || `HTTP ${res.status}`);
   }
   const data = await res.json();
-  const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+  const text = data?.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("");
   if(!text) throw new Error("応答が空でした");
-  return text.trim();
+  if(!schema) return text.trim();
+
+  try{
+    return JSON.parse(text);
+  }catch(e){
+    const m = text.match(/\{[\s\S]*\}/);
+    if(m) return JSON.parse(m[0]);
+    throw new Error("応答をJSONとして読めませんでした");
+  }
 }
 
 /* ---------- プロンプトの共通部品 ---------- */
@@ -66,45 +94,120 @@ ${noteText}`;
 
 /* ---------- 今日の意識 ---------- */
 
-export async function getTodayFocus(){
-  const dojo = state.settings.dojo;
-  const sched = SCHEDULES[dojo];
-  const todayDayKey = DOW_LABELS[new Date().getDay()];
-  const todayClasses = (sched.days[todayDayKey]||[]).filter(c=>c.name!=="フリートレーニング");
+const FOCUS_SYSTEM = `あなたは総合格闘技ジムの専属コーチです。担当選手の練習記録をすべて読んだうえで、今日の練習で意識する「たった1つのテーマ」を決めます。
 
-  let todayMenuLine;
-  if(todayClasses.length>0){
-    const menuList = todayClasses.map(c=>`${c.name}（${c.start}-${c.end}, カテゴリ: ${SKILL_META[getSkill(c.name)].label}）`).join('、');
-    todayMenuLine = `今日（${todayDayKey}曜日）に通う予定の道場: ${dojoLabel(dojo)}\nそのクラス: ${menuList}`;
-  } else {
-    todayMenuLine = `今日（${todayDayKey}曜日）に通う予定の道場: ${dojoLabel(dojo)}\nこの曜日に通常クラスはありません（フリートレーニングのみ）。`;
+判断の手順（頭の中で行い、出力には書かない）:
+1. 練習ノートとフィードバックから、繰り返し出てくる課題・うまくいかなかったこと・本人が次回やると書いたことを拾う。新しい記録ほど重視する。
+2. 目標と推奨バランスに対して、直近の練習量が足りていないカテゴリや、しばらく練習していないカテゴリを確認する。
+3. 過去のジム（ゴンズジム）での経験から、選手の得意・不得意と経験レベルを把握する。
+4. 1〜3の候補の中から、「今日受けるクラスの中で実際に試せるもの」を1つだけ選ぶ。今日のクラスで練習できない課題は選ばない。
+
+守ること:
+- テーマは抽象的な精神論（「集中する」「全力でやる」など）にしない。動作・位置・タイミングなど、練習中に意識できる具体的な内容にする。
+- 理由は、どの日のノートのどんな記述から判断したかを具体的に書く（日付を入れる）。記録がない内容をでっちあげない。
+- 選手の経験レベルに合った難しさにする。
+- 日本語で、簡潔に。`;
+
+const FOCUS_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    focus:   { type:"STRING", description:"今日のテーマ。10〜25文字の短いフレーズ" },
+    reason:  { type:"STRING", description:"このテーマを選んだ理由。2〜3文。根拠にしたノートの日付を含める" },
+    evidence:{ type:"ARRAY", description:"根拠にした記録（最大3件）", items:{ type:"STRING", description:"例: 10/5 HEARTS「三角の距離が遠かった」" } },
+    classPoints: {
+      type:"ARRAY", description:"今日受ける各クラスで、テーマをどう試すか",
+      items:{ type:"OBJECT", properties:{
+        className:{ type:"STRING" },
+        point:{ type:"STRING", description:"そのクラスでの具体的な意識ポイント。1〜2文" },
+      }, required:["className","point"] },
+    },
+    checkQuestion: { type:"STRING", description:"練習後にノートで振り返るための問い1つ" },
+  },
+  required: ["focus","reason","evidence","classPoints","checkQuestion"],
+};
+
+// AIに渡す「選手の状況」をまとめる
+function buildCoachContext(){
+  const s = state.settings;
+  const recent4w = calcRecentTotals(28, CURRENT_DOJOS);
+  const last = lastPracticedBySkill(CURRENT_DOJOS);
+  const fmt = (n)=> n.toFixed(1);
+
+  const balanceLines = SKILL_KEYS.map(k=>{
+    const goal = s.goalBalance ? `／目標 週${fmt(s.goalBalance[k]||0)}h（4週で${fmt((s.goalBalance[k]||0)*4)}h）` : "";
+    return `- ${SKILL_META[k].label}: 直近4週 ${fmt(recent4w.totals[k])}h${goal}／最後に練習: ${last[k] || "記録なし"}`;
+  }).join("\n");
+
+  // 今の道場の記録（新しい順・最大10件）。FBも含めて渡す
+  const recentNotes = listNotes({dojos: CURRENT_DOJOS, newestFirst:true}).slice(0, 10);
+  const recentText = recentNotes.length===0 ? "（まだ記録がありません）" : recentNotes.map(noteForPrompt).join("\n---\n");
+
+  // 過去のジム：カテゴリ別の累計と、メモがある記録（新しい順・最大12件）
+  const pastNotes = listNotes({dojo: PAST_DOJO, newestFirst:true});
+  let pastText = "（記録なし）";
+  if(pastNotes.length){
+    const totals = Object.fromEntries(SKILL_KEYS.map(k=>[k,0]));
+    pastNotes.forEach(n=>{
+      const sk = getSkillsForClasses(n.classes);
+      n.classes.forEach((c,i)=>{ totals[sk[i]] += durationHours(c.start,c.end); });
+    });
+    const first = pastNotes[pastNotes.length-1].date, lastDate = pastNotes[0].date;
+    const withMemo = pastNotes.filter(n=> n.text && n.text.trim()).slice(0, 12);
+    pastText = `期間 ${first}〜${lastDate}、${pastNotes.length}回
+カテゴリ別累計: ${SKILL_KEYS.map(k=>`${SKILL_META[k].label} ${fmt(totals[k])}h`).join(" / ")}
+${withMemo.length ? "メモのある記録:\n" + withMemo.map(noteForPrompt).join("\n---\n") : ""}`;
   }
 
-  // 全道場＋過去ジムの記録から、直近15件を使う
-  const recent = listNotes({newestFirst:true}).slice(0, 15);
-  const logText = recent.length===0 ? "（記録がまだありません）" : recent.map(n=>{
-    const classNames = n.classes.map(c=>c.name).join('、');
-    return `${n.date}（${dojoLabel(n.dojo)}）${classNames?` [${classNames}]`:''}${n.text?`\n${n.text}`:''}`;
-  }).join('\n---\n');
+  return `## 選手の背景・経歴
+${s.background?.trim() || "（未記入）"}
 
-  const prompt = `あなたは格闘技ジムのコーチです。以下の選手の「今日通う予定の道場とそのクラス内容」「過去の練習記録（直近のもの優先）」「背景」「目標」を読んで、この選手が「今日の練習で意識すべきこと」を1つだけ選び、日本語で提案してください。
-今日のクラス内容に直接関係する、実践的な提案にしてください（クラスにないカテゴリの話は避ける）。
+## 目標
+${s.goalText?.trim() || "（未設定）"}
+${s.goalAdvice ? `コーチの行動アドバイス（以前作成）: ${s.goalAdvice}` : ""}
 
-出力は以下の形式の見出し+本文のみで、それ以外の説明や前置きは一切不要です:
-【今日の意識】
-（10〜20字程度の短いキーワード・フレーズ）
+## 練習量（今の道場・直近4週間：練習日数 ${recent4w.days}日）
+${balanceLines}
 
-【理由】
-（2〜3文程度。なぜこれを選んだか、今日のクラス内容・最近の記録のどこから読み取ったかを具体的に）
+## 最近の練習ノート（新しい順）
+${recentText}
 
-${todayMenuLine}
-${backgroundLine()}
-${goalLine()}
+## 過去のジム（ゴンズジム・神戸）の記録
+${pastText}`;
+}
 
-過去の練習記録（新しい順）:
-${logText}`;
+function noteForPrompt(n){
+  const sk = getSkillsForClasses(n.classes);
+  const classes = n.classes.map((c,i)=>`${c.name}(${SKILL_META[sk[i]].label})`).join("、");
+  return `[${n.date} ${SCHEDULES[n.dojo]?.short || n.dojo}] ${classes || "クラス記録なし"}
+${n.text?.trim() ? `メモ: ${n.text.trim()}` : ""}${n.fb ? `\nコーチFB: ${n.fb}` : ""}`.trim();
+}
 
-  return await callGemini(prompt);
+/**
+ * 今日の意識を作る
+ * @param {{dojo:string,name:string,start:string,end:string}[]} selected  今日受けるクラス
+ * @returns {Promise<{focus,reason,evidence,classPoints,checkQuestion}>}
+ */
+export async function getTodayFocus(selected){
+  const todayLabel = `${ymd(new Date())}（${DOW_LABELS[new Date().getDay()]}）`;
+  const classLines = selected.map(c=>{
+    return `- ${c.name}（${SCHEDULES[c.dojo].short}、${c.start}-${c.end}、カテゴリ: ${SKILL_META[getSkill(c.name)].label}）`;
+  }).join("\n");
+
+  const prompt = `${buildCoachContext()}
+
+## 今日（${todayLabel}）受けるクラス
+${classLines}
+
+上の情報をもとに、今日の練習で意識するテーマを1つ決めてください。classPoints は、今日受けるクラスすべてについて、上に書いた順番で作ってください（className はクラス名をそのまま使う）。`;
+
+  const result = await callGemini(prompt, {system: FOCUS_SYSTEM, schema: FOCUS_SCHEMA, temperature: 0.4});
+  return {
+    focus: result.focus || "",
+    reason: result.reason || "",
+    evidence: Array.isArray(result.evidence) ? result.evidence.slice(0,3) : [],
+    classPoints: Array.isArray(result.classPoints) ? result.classPoints : [],
+    checkQuestion: result.checkQuestion || "",
+  };
 }
 
 /* ---------- 目標 → 週間練習バランス ---------- */

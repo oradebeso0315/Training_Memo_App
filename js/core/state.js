@@ -9,6 +9,8 @@
  */
 import { DEFAULT_BACKGROUND } from "../data/background.js";
 import { LOCAL_KEY, LEGACY_LOCAL_KEY } from "../config.js";
+import { SCHEDULES, PAST_DOJO } from "../data/schedules.js";
+import { dayKeyOf } from "./utils.js";
 
 export function defaultSettings(){
   return {
@@ -17,7 +19,7 @@ export function defaultSettings(){
     goalText: "",
     goalBalance: null,      // {striking,nogi,gi,mma} 推奨週間時間(h) - Geminiが計算
     goalAdvice: "",         // 行動面・ペース面のアドバイス - Geminiが計算
-    focusSuggestion: null,  // {key:"YYYY-MM-DD|道場", text:"..."}
+    focusSuggestion: null,  // {date:"YYYY-MM-DD", classes:[{dojo,name,start,end}], result:{focus,reason,evidence,classPoints,checkQuestion}}
     apiKey: "",             // Gemini APIキー（Firestoreでは geminiApiKey）
   };
 }
@@ -30,6 +32,8 @@ export const state = {
     historyCalMonth: new Date(),
     pastCalMonth: new Date(),
     skillPeriod: "total",       // "month" / "year" / "total"
+    focusSelection: new Set(),  // 今日の意識で選んだクラス（"道場|クラス名|開始"）
+    focusSelectionDate: null,
     focusLoading: false,
     focusError: null,
     goalBalanceLoading: false,
@@ -80,15 +84,33 @@ export function normalizeSettings(s){
 }
 
 export function normalizeNote(n){
+  let classes = (n.classes||[]).map(c=>({name:c.name, start:c.start, end:c.end}));
+  if(n.dojo===PAST_DOJO) classes = fixPastClasses(classes, n.date);
   return {
     id: noteId(n.dojo, n.date),
     dojo: n.dojo,
     date: n.date,
-    classes: (n.classes||[]).map(c=>({name:c.name, start:c.start, end:c.end})),
+    classes,
     text: n.text || "",
     fb: n.fb || "",
     updatedAt: n.updatedAt || 0,
   };
+}
+
+/**
+ * ゴンズジムの記録を、今のスケジュール（js/data/schedules.js）の時間に合わせる
+ *  - 木曜の旧「ミット&寝技打込み(19:30-21:00)」→「ミット」＋「ノーギ打込み」に分割
+ *  - クラスの時間は、その曜日のスケジュールの時間で上書きする
+ */
+function fixPastClasses(classes, date){
+  const day = SCHEDULES[PAST_DOJO].days[dayKeyOf(date)] || [];
+  const expanded = classes.flatMap(c=> c.name==="ミット&寝技打込み"
+    ? day.filter(x=> x.name==="ミット" || x.name==="ノーギ打込み")
+    : [c]);
+  return expanded.map(c=>{
+    const sch = day.find(x=> x.name===c.name);
+    return sch ? {name:sch.name, start:sch.start, end:sch.end} : c;
+  });
 }
 
 /**

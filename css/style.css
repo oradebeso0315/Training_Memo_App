@@ -466,3 +466,17 @@ footer{
     font-size:16px;
   }
 }
+
+/* ── 今日の意識：道場ごとのクラス選択・結果 ── */
+.focus-dojo{
+  border-left:3px solid var(--dojo);padding-left:10px;margin-bottom:14px;
+}
+.focus-dojo-name{
+  font-size:12px;font-weight:700;color:var(--dojo);margin-bottom:6px;
+}
+.focus-evidence{
+  margin:8px 0 0;padding-left:18px;font-size:12px;line-height:1.7;color:var(--sub);
+  overflow-wrap:anywhere;
+}
+.focus-class-point{margin-top:10px;}
+.focus-class-name{font-size:12px;font-weight:700;margin-bottom:2px;}

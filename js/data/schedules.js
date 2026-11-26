@@ -214,8 +214,9 @@ export const SCHEDULES = {
         {name:"組みスパー",start:"21:00",end:"21:30"},
       ],
       木:[
-        {name:"ミット&寝技打込み",start:"19:30",end:"21:00"},
-        {name:"寝技スパー",start:"21:00",end:"21:30"},
+        {name:"ミット",start:"19:30",end:"20:30"},
+        {name:"ノーギ打込み",start:"20:30",end:"21:00"},
+        {name:"寝技スパー",start:"21:00",end:"21:15"},
       ],
       金:[
         {name:"MMA打込み",start:"19:30",end:"21:00"},

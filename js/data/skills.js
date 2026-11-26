@@ -54,6 +54,7 @@ export const CLASS_COLORS = {
   "キック打込み":"#e0524d","キックスパー":"#b03c38",
   "組み打込み":"#4d7be0","組みスパー":"#3a5cb0",
   "ミット&寝技打込み":"#6ba88a",
+  "ミット":"#e8918a","ノーギ打込み":"#4d8b6e",
   "MMA打込み":"#b08ae0",
   "着あり寝技打込み":"#8b6db5","着ありスパー":"#6a5a8b",
 };
@@ -104,6 +105,7 @@ export const SKILL_MAP = {
   "キック打込み":"striking","キックスパー":"striking",
   "組み打込み":"nogi","組みスパー":"nogi",
   "ミット&寝技打込み":"nogi",
+  "ミット":"striking","ノーギ打込み":"nogi",
   "MMA打込み":"mma",
   "着あり寝技打込み":"gi","着ありスパー":"gi",
 };
@@ -129,6 +131,3 @@ export function getSkillsForClasses(classes){
   });
 }
 
-// ゴンズジムの組みの日（打込み＋スパー）は合わせて0.2hで計算する
-export const GONZ_KUMI_CLASSES = ["組み打込み","組みスパー"];
-export const GONZ_KUMI_HOURS = 0.2;

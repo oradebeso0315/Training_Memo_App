@@ -2,8 +2,7 @@
  * 練習時間の集計（スキルタブ・目標ライン用）
  */
 import { state, hasContent } from "./state.js";
-import { SKILL_KEYS, getSkillsForClasses, GONZ_KUMI_CLASSES, GONZ_KUMI_HOURS } from "../data/skills.js";
-import { PAST_DOJO } from "../data/schedules.js";
+import { SKILL_KEYS, getSkillsForClasses } from "../data/skills.js";
 import { durationHours, parseYmd } from "./utils.js";
 
 /**
@@ -24,14 +23,7 @@ export function calcSkillTotals(dojo, period){
     if(period==="year" && !note.date.startsWith(yearPrefix)) return;
 
     const skills = getSkillsForClasses(note.classes);
-    // ゴンズジムの「組み」の日は、打込み＋スパーをまとめて1回 0.2h として数える
-    const isPast = note.dojo===PAST_DOJO;
-    let kumiCounted = false;
     note.classes.forEach((c,i)=>{
-      if(isPast && GONZ_KUMI_CLASSES.includes(c.name)){
-        if(!kumiCounted){ totals[skills[i]] += GONZ_KUMI_HOURS; kumiCounted = true; }
-        return;
-      }
       totals[skills[i]] += durationHours(c.start, c.end);
     });
   });
@@ -62,4 +54,35 @@ export function getGoalForPeriod(period){
   if(!balance) return null;
   const weeks = getWeeksForPeriod(period);
   return Object.fromEntries(SKILL_KEYS.map(k=>[k, (balance[k]||0) * weeks]));
+}
+
+/**
+ * 直近◯日間のカテゴリ別練習時間と練習日数（今日の意識のAI入力用）
+ * @param {number} days
+ * @param {string[]|null} dojos  対象の道場（nullなら全道場）
+ */
+export function calcRecentTotals(days, dojos=null){
+  const totals = Object.fromEntries(SKILL_KEYS.map(k=>[k,0]));
+  const from = new Date(); from.setHours(0,0,0,0); from.setDate(from.getDate()-days+1);
+  const practiceDays = new Set();
+  Object.values(state.notes).forEach(note=>{
+    if(dojos && !dojos.includes(note.dojo)) return;
+    if(!note.classes.length || parseYmd(note.date) < from) return;
+    practiceDays.add(note.date);
+    const skills = getSkillsForClasses(note.classes);
+    note.classes.forEach((c,i)=>{ totals[skills[i]] += durationHours(c.start, c.end); });
+  });
+  return {totals, days: practiceDays.size};
+}
+
+// カテゴリごとに最後に練習した日（"YYYY-MM-DD" / なければ null）
+export function lastPracticedBySkill(dojos=null){
+  const last = Object.fromEntries(SKILL_KEYS.map(k=>[k,null]));
+  Object.values(state.notes).forEach(note=>{
+    if(dojos && !dojos.includes(note.dojo)) return;
+    getSkillsForClasses(note.classes).forEach(sk=>{
+      if(!last[sk] || note.date > last[sk]) last[sk] = note.date;
+    });
+  });
+  return last;
 }
