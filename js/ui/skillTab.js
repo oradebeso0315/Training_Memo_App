@@ -15,7 +15,7 @@ export function renderSkillTab(el){
   const goal = getGoalForPeriod(period); // 目標未設定なら null
 
   // レーダーの外周 = 実績と目標のうち一番大きい値（どちらも外周で切れないように）
-  const maxAll = Math.max(...SKILL_KEYS.map(k=> Math.max(totals[k], goal ? goal[k] : 0)), 1);
+  const maxAll = Math.max(...SKILL_KEYS.map(k=> Math.max(totals[k], goal ? goal.full[k] : 0)), 1);
 
   el.innerHTML = `
     <div class="card">
@@ -31,14 +31,14 @@ export function renderSkillTab(el){
         ${radarSvg(totals, goal, maxAll)}
         <div class="radar-legend">
           <div class="legend-item"><div class="legend-dot" style="background:${ACCENT}"></div>記録した時間</div>
-          ${goal ? `<div class="legend-item"><div class="legend-dot" style="background:#fff;opacity:.5"></div>目標バランス（${PERIOD_LABELS[period]}換算）</div>` : ''}
+          ${goal ? `<div class="legend-item"><div class="legend-dot" style="background:#fff;opacity:.5"></div>${PERIOD_LABELS[period]}の目標</div>` : ''}
         </div>
       </div>
     </div>
     <div class="card">
-      <div class="card-title">要素別 記録時間${goal ? ' / 目標（ゲージ満タン＝目標）' : ''}</div>
-      ${goal ? '' : `<div class="empty">目標設定タブで目標を入力すると、Geminiが推奨バランスを計算してここに目標ラインが表示されます。</div>`}
-      ${SKILL_KEYS.map(k=> skillRow(k, totals[k], goal ? goal[k] : null, Math.max(...SKILL_KEYS.map(x=>totals[x]), 1))).join('')}
+      <div class="card-title">要素別 記録時間${goal ? ' / 目標' : ''}</div>
+      ${goal ? `<div class="setup-help" style="margin-bottom:12px;">ゲージ満タン＝${PERIOD_LABELS[period]}全体の目標 ／ 白線＝今日までに到達しておきたい目安</div>` : `<div class="empty">目標設定タブで目標を入力すると、Geminiが推奨バランスを計算してここに目標ラインが表示されます。</div>`}
+      ${SKILL_KEYS.map(k=> skillRow(k, totals[k], goal ? goal.full[k] : null, goal ? goal.pace[k] : null, Math.max(...SKILL_KEYS.map(x=>totals[x]), 1))).join('')}
     </div>
     <div class="empty">※ 全道場の記録をもとに自動集計しています。記録を削除するとグラフも更新されます。</div>
   `;
@@ -51,25 +51,34 @@ export function renderSkillTab(el){
 
 /**
  * 要素別のゲージ
- *  目標あり … ゲージ満タン = そのカテゴリの目標。達成率(%)を表示
- *  目標なし … ゲージ満タン = 一番練習したカテゴリの時間（カテゴリ同士の比較）
+ *  目標あり … 満タン = 期間全体の目標、白線 = 今日までに到達しておきたい目安
+ *  目標なし … 満タン = 一番練習したカテゴリの時間（カテゴリ同士の比較）
  */
-function skillRow(k, val, goal, maxActual){
+function skillRow(k, val, goal, pace, maxActual){
   const meta = SKILL_META[k];
   const hasGoal = goal!==null && goal>0;
-  const ratio = hasGoal ? val/goal : val/maxActual;
-  const pct = Math.min(100, ratio*100);
-  const rate = hasGoal ? Math.round(ratio*100) : null;
+  const pct = Math.min(100, (hasGoal ? val/goal : val/maxActual)*100);
+  let detail = '';
+  if(hasGoal){
+    const rate = Math.round(val/goal*100);
+    const diff = val - pace;
+    const paceText = rate>=100 ? '<span class="pace-ok">達成</span>'
+      : diff>=0 ? `<span class="pace-ok">目安より +${diff.toFixed(1)}h</span>`
+      : `<span class="pace-ng">目安まで あと${(-diff).toFixed(1)}h</span>`;
+    detail = `<div class="skill-detail">${rate}% ・ ${paceText}</div>`;
+  }
+  const pacePct = hasGoal && pace<goal ? (pace/goal)*100 : null;
   return `
     <div class="skill-row">
       <div class="skill-label" style="color:${meta.hex}">${meta.label}</div>
-      <div class="skill-bar-track">
-        <div class="skill-bar-fill" style="width:${pct}%;background:${meta.hex}"></div>
+      <div class="skill-main">
+        <div class="skill-bar-track">
+          <div class="skill-bar-fill" style="width:${pct}%;background:${meta.hex}"></div>
+          ${pacePct!==null ? `<div class="skill-bar-goal" style="left:${pacePct}%"></div>` : ''}
+        </div>
+        ${detail}
       </div>
-      <div class="skill-val">
-        ${val.toFixed(1)}h${hasGoal ? ` / ${goal.toFixed(1)}h` : ''}
-        ${hasGoal ? `<div class="skill-rate ${rate>=100?'done':''}">${rate>=100?'達成 ':''}${rate}%</div>` : ''}
-      </div>
+      <div class="skill-val">${val.toFixed(1)}h${hasGoal ? ` / ${goal.toFixed(1)}h` : ''}</div>
     </div>
   `;
 }
@@ -95,7 +104,7 @@ function radarSvg(totals, goal, max){
   return `
     <svg class="radar-svg" viewBox="-40 0 ${size+80} ${size}" style="overflow:visible">
       ${grid}${axes}
-      ${goal ? `<polygon points="${poly(pointsFor(goal))}" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-dasharray="4 3" opacity="0.5"/>` : ''}
+      ${goal ? `<polygon points="${poly(pointsFor(goal.full))}" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-dasharray="4 3" opacity="0.5"/>` : ''}
       <polygon points="${poly(actual)}" fill="${ACCENT}" fill-opacity="0.28" stroke="${ACCENT}" stroke-width="2"/>
       ${actual.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="3.5" fill="${ACCENT}"/>`).join('')}
     </svg>

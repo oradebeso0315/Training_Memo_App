@@ -31,31 +31,42 @@ export function calcSkillTotals(dojo, period){
   return totals;
 }
 
-// 期間の長さを「週」で概算（週間目標から期間の目標値を出すため）
-function getWeeksForPeriod(period){
+const DAY = 1000*60*60*24;
+
+// 期間の長さを「週」で返す  full: 期間全体 / elapsed: 期間の始まり〜今日
+function getPeriodWeeks(period){
   const now = new Date();
-  const DAY = 1000*60*60*24;
+  const y = now.getFullYear(), m = now.getMonth();
   if(period==="month"){
-    return Math.max(now.getDate()/7, 1/7);
+    const daysInMonth = new Date(y, m+1, 0).getDate();
+    return {full: daysInMonth/7, elapsed: now.getDate()/7};
   }
   if(period==="year"){
-    const elapsed = Math.floor((now - new Date(now.getFullYear(),0,1))/DAY) + 1;
-    return Math.max(elapsed/7, 1/7);
+    const daysInYear = Math.round((new Date(y+1,0,1) - new Date(y,0,1))/DAY);
+    const elapsed = Math.floor((now - new Date(y,0,1))/DAY) + 1;
+    return {full: daysInYear/7, elapsed: elapsed/7};
   }
-  // total: 今の道場での一番古い記録〜今日
+  // total: 今の道場での一番古い記録〜今日（終わりがないので full = elapsed）
   // （目標は今の道場に通い始めてから立てたものなので、過去のジムの期間は目標の計算に入れない）
   const dates = Object.values(state.notes).filter(n=> hasContent(n) && n.dojo!==PAST_DOJO).map(n=>n.date).sort();
-  if(!dates.length) return 1;
-  const elapsed = Math.floor((now - parseYmd(dates[0]))/DAY) + 1;
-  return Math.max(elapsed/7, 1);
+  const weeks = dates.length ? Math.max((Math.floor((now - parseYmd(dates[0]))/DAY) + 1)/7, 1) : 1;
+  return {full: weeks, elapsed: weeks};
 }
 
-// 週間目標バランスを、指定期間（今月/今年/累計）の目標値に換算
+/**
+ * 週間目標バランスを、指定期間の目標に換算
+ * @returns {{full:object, pace:object}|null}
+ *   full … 期間全体の目標（今月なら12月まるごと分）
+ *   pace … 今日までに到達しておきたい目安（月初なら小さい）
+ */
 export function getGoalForPeriod(period){
   const balance = state.settings.goalBalance;
   if(!balance) return null;
-  const weeks = getWeeksForPeriod(period);
-  return Object.fromEntries(SKILL_KEYS.map(k=>[k, (balance[k]||0) * weeks]));
+  const w = getPeriodWeeks(period);
+  return {
+    full: Object.fromEntries(SKILL_KEYS.map(k=>[k, (balance[k]||0) * w.full])),
+    pace: Object.fromEntries(SKILL_KEYS.map(k=>[k, (balance[k]||0) * w.elapsed])),
+  };
 }
 
 /**
