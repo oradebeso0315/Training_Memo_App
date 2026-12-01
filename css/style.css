@@ -250,13 +250,13 @@ textarea:focus{border-color:var(--accent);}
 }
 .skill-bar-track{
   flex:1;height:8px;background:var(--panel2);border-radius:4px;
-  overflow:visible;position:relative;
+  overflow:hidden;position:relative;
 }
 .skill-bar-fill{height:100%;border-radius:4px;transition:width .6s ease;}
 .skill-bar-goal{
   position:absolute;top:-3px;bottom:-3px;width:2px;background:#fff;border-radius:1px;
 }
-.skill-val{font-size:11px;color:var(--sub);width:84px;text-align:right;flex-shrink:0;white-space:nowrap;}
+.skill-val{font-size:11px;color:var(--sub);width:44px;text-align:right;flex-shrink:0;white-space:nowrap;}
 
 .kpi-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:12px;}
 .kpi{background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:12px;}

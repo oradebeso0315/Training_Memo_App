@@ -36,9 +36,9 @@ export function renderSkillTab(el){
       </div>
     </div>
     <div class="card">
-      <div class="card-title">要素別 記録時間${goal ? ' / 目標' : ''}</div>
+      <div class="card-title">要素別 ${goal ? '目標達成率' : '記録時間'}</div>
       ${goal ? '' : `<div class="empty">目標設定タブで目標を入力すると、Geminiが推奨バランスを計算してここに目標ラインが表示されます。</div>`}
-      ${SKILL_KEYS.map(k=> skillRow(k, totals[k], goal ? goal.full[k] : null, goal ? goal.pace[k] : null, Math.max(...SKILL_KEYS.map(x=>totals[x]), 1))).join('')}
+      ${SKILL_KEYS.map(k=> skillRow(k, totals[k], goal ? goal.full[k] : null, Math.max(...SKILL_KEYS.map(x=>totals[x]), 1))).join('')}
     </div>
     <div class="empty">※ 全道場の記録をもとに自動集計しています。記録を削除するとグラフも更新されます。</div>
   `;
@@ -51,22 +51,21 @@ export function renderSkillTab(el){
 
 /**
  * 要素別のゲージ
- *  目標あり … 満タン = 期間全体の目標、白線 = 今日までに到達しておきたい目安
- *  目標なし … 満タン = 一番練習したカテゴリの時間（カテゴリ同士の比較）
+ *  目標あり … 満タン = 期間全体の目標。達成率(%)だけ表示
+ *  目標なし … 満タン = 一番練習したカテゴリの時間。時間を表示
  */
-function skillRow(k, val, goal, pace, maxActual){
+function skillRow(k, val, goal, maxActual){
   const meta = SKILL_META[k];
   const hasGoal = goal!==null && goal>0;
-  const pct = Math.min(100, (hasGoal ? val/goal : val/maxActual)*100);
-  const pacePct = hasGoal && pace<goal ? (pace/goal)*100 : null;
+  const ratio = hasGoal ? val/goal : val/maxActual;
+  const pct = Math.min(100, ratio*100);
   return `
     <div class="skill-row">
       <div class="skill-label" style="color:${meta.hex}">${meta.label}</div>
       <div class="skill-bar-track">
         <div class="skill-bar-fill" style="width:${pct}%;background:${meta.hex}"></div>
-        ${pacePct!==null ? `<div class="skill-bar-goal" style="left:${pacePct}%"></div>` : ''}
       </div>
-      <div class="skill-val">${val.toFixed(1)}h${hasGoal ? ` / ${goal.toFixed(1)}h` : ''}</div>
+      <div class="skill-val">${hasGoal ? `${Math.round(ratio*100)}%` : `${val.toFixed(1)}h`}</div>
     </div>
   `;
 }
