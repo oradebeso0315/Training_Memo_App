@@ -4,7 +4,6 @@
 import { state, hasContent } from "./state.js";
 import { SKILL_KEYS, getSkillsForClasses } from "../data/skills.js";
 import { durationHours, parseYmd } from "./utils.js";
-import { PAST_DOJO } from "../data/schedules.js";
 
 /**
  * カテゴリ別の練習時間(h)を合計する
@@ -46,9 +45,9 @@ function getPeriodWeeks(period){
     const elapsed = Math.floor((now - new Date(y,0,1))/DAY) + 1;
     return {full: daysInYear/7, elapsed: elapsed/7};
   }
-  // total: 今の道場での一番古い記録〜今日（終わりがないので full = elapsed）
-  // （目標は今の道場に通い始めてから立てたものなので、過去のジムの期間は目標の計算に入れない）
-  const dates = Object.values(state.notes).filter(n=> hasContent(n) && n.dojo!==PAST_DOJO).map(n=>n.date).sort();
+  // total: 一番古い記録（過去のジムを含む）〜今日（終わりがないので full = elapsed）
+  // 累計の実績には過去のジムの時間も入るので、目標も同じ期間で数えて揃える
+  const dates = Object.values(state.notes).filter(hasContent).map(n=>n.date).sort();
   const weeks = dates.length ? Math.max((Math.floor((now - parseYmd(dates[0]))/DAY) + 1)/7, 1) : 1;
   return {full: weeks, elapsed: weeks};
 }

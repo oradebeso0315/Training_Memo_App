@@ -37,7 +37,7 @@ export function renderSkillTab(el){
     </div>
     <div class="card">
       <div class="card-title">要素別 記録時間${goal ? ' / 目標' : ''}</div>
-      ${goal ? `<div class="setup-help" style="margin-bottom:12px;">ゲージ満タン＝${PERIOD_LABELS[period]}全体の目標 ／ 白線＝今日までに到達しておきたい目安</div>` : `<div class="empty">目標設定タブで目標を入力すると、Geminiが推奨バランスを計算してここに目標ラインが表示されます。</div>`}
+      ${goal ? '' : `<div class="empty">目標設定タブで目標を入力すると、Geminiが推奨バランスを計算してここに目標ラインが表示されます。</div>`}
       ${SKILL_KEYS.map(k=> skillRow(k, totals[k], goal ? goal.full[k] : null, goal ? goal.pace[k] : null, Math.max(...SKILL_KEYS.map(x=>totals[x]), 1))).join('')}
     </div>
     <div class="empty">※ 全道場の記録をもとに自動集計しています。記録を削除するとグラフも更新されます。</div>
@@ -58,25 +58,13 @@ function skillRow(k, val, goal, pace, maxActual){
   const meta = SKILL_META[k];
   const hasGoal = goal!==null && goal>0;
   const pct = Math.min(100, (hasGoal ? val/goal : val/maxActual)*100);
-  let detail = '';
-  if(hasGoal){
-    const rate = Math.round(val/goal*100);
-    const diff = val - pace;
-    const paceText = rate>=100 ? '<span class="pace-ok">達成</span>'
-      : diff>=0 ? `<span class="pace-ok">目安より +${diff.toFixed(1)}h</span>`
-      : `<span class="pace-ng">目安まで あと${(-diff).toFixed(1)}h</span>`;
-    detail = `<div class="skill-detail">${rate}% ・ ${paceText}</div>`;
-  }
   const pacePct = hasGoal && pace<goal ? (pace/goal)*100 : null;
   return `
     <div class="skill-row">
       <div class="skill-label" style="color:${meta.hex}">${meta.label}</div>
-      <div class="skill-main">
-        <div class="skill-bar-track">
-          <div class="skill-bar-fill" style="width:${pct}%;background:${meta.hex}"></div>
-          ${pacePct!==null ? `<div class="skill-bar-goal" style="left:${pacePct}%"></div>` : ''}
-        </div>
-        ${detail}
+      <div class="skill-bar-track">
+        <div class="skill-bar-fill" style="width:${pct}%;background:${meta.hex}"></div>
+        ${pacePct!==null ? `<div class="skill-bar-goal" style="left:${pacePct}%"></div>` : ''}
       </div>
       <div class="skill-val">${val.toFixed(1)}h${hasGoal ? ` / ${goal.toFixed(1)}h` : ''}</div>
     </div>
