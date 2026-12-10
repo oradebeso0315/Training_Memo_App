@@ -36,7 +36,7 @@ export function renderSkillTab(el){
       </div>
     </div>
     <div class="card">
-      <div class="card-title">要素別 ${goal ? '目標達成率' : '記録時間'}</div>
+      <div class="card-title">要素別 記録時間${goal ? ' / 目標' : ''}</div>
       ${goal ? '' : `<div class="empty">目標設定タブで目標を入力すると、Geminiが推奨バランスを計算してここに目標ラインが表示されます。</div>`}
       ${SKILL_KEYS.map(k=> skillRow(k, totals[k], goal ? goal.full[k] : null, Math.max(...SKILL_KEYS.map(x=>totals[x]), 1))).join('')}
     </div>
@@ -62,10 +62,13 @@ function skillRow(k, val, goal, maxActual){
   return `
     <div class="skill-row">
       <div class="skill-label" style="color:${meta.hex}">${meta.label}</div>
-      <div class="skill-bar-track">
-        <div class="skill-bar-fill" style="width:${pct}%;background:${meta.hex}"></div>
+      <div class="skill-main">
+        <div class="skill-bar-track">
+          <div class="skill-bar-fill" style="width:${pct}%;background:${meta.hex}"></div>
+        </div>
+        ${hasGoal ? `<div class="skill-rate">${Math.round(ratio*100)}%</div>` : ''}
       </div>
-      <div class="skill-val">${hasGoal ? `${Math.round(ratio*100)}%` : `${val.toFixed(1)}h`}</div>
+      <div class="skill-val">${val.toFixed(1)}h${hasGoal ? ` / ${goal.toFixed(1)}h` : ''}</div>
     </div>
   `;
 }
